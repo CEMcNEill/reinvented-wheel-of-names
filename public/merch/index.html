@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wheel of merch</title>
+<meta name="claude:search" content="A prize wheel for PostHog merch. Spin it and it lands on one merch category, such as T-shirts, hoodies, jackets, shorts, hats, bags or stickers, so a merch code can be made for that category. A bright multicolored wheel with a spin button in the middle, a checklist of what is on the wheel, and a log of past spins. Also called a wheel of names, spinner, raffle wheel or prize picker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: the PostHog store's tan desk, ink outlines and hard shadows. The wheel is the one loud object; everything beside it is quiet ruled lists. Store-style file names (tote.bag) set in mono. */
+:root{--bg:#EEEFE9;--panel:#FDFDF8;--ink:#151515;--muted:#5A5D55;--line:#CFD0C6;--accent:#FF5C1C;--accent-text:#D93F00;--shade:#15151533;--ring:#151515;
+  --display:"Bricolage Grotesque","Arial Narrow",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1D1F27;--panel:#272A35;--ink:#F1F1EC;--muted:#A4A7B2;--line:#3D4150;--accent-text:#FF7A45;--shade:#00000073;--ring:#F1F1EC;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1D1F27;--panel:#272A35;--ink:#F1F1EC;--muted:#A4A7B2;--line:#3D4150;--accent-text:#FF7A45;--shade:#00000073;--ring:#F1F1EC;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--display);-webkit-font-smoothing:antialiased}
+.page{max-width:1120px;margin:0 auto;padding:28px 20px 48px;display:grid;gap:28px}
+.mono{font-family:var(--mono);font-size:13px}
+button{font:600 14px/1 var(--display);color:var(--ink)}
+.btn{background:var(--panel);border:2px solid var(--ring);border-radius:8px;padding:9px 12px;cursor:pointer;box-shadow:0 3px 0 var(--ring)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ring)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 32px}
+h1{margin:0;font:800 clamp(44px,8vw,84px)/.92 var(--display);letter-spacing:-.035em}
+h1 span{color:var(--accent-text)}
+.lede{margin:10px 0 0;max-width:46ch;color:var(--muted);font-size:17px}
+</style>
+<header class="top">
+  <div>
+    <h1 aria-label="Wheel of merch">wheel_of<span>.merch</span></h1>
+    <p class="lede">Nine piles of PostHog merch, one spin. Whatever it lands on is what the merch code is for.</p>
+  </div>
+  <button class="btn" id="sound" type="button" aria-pressed="true">Sound: on</button>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:36px 44px;align-items:start}
+@media (max-width:860px){.app{grid-template-columns:minmax(0,1fr)}}
+.stage{display:grid;justify-items:center;gap:22px;min-width:0}
+.wheel{position:relative;width:min(100%,560px);aspect-ratio:1}
+.wheel::before{content:"";position:absolute;inset:6px;border-radius:50%;box-shadow:0 0 0 3px var(--ring),0 13px 0 3px var(--shade)}
+.wheel canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hub{position:absolute;left:50%;top:50%;width:23%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#151515;color:#FDFDF8;border:4px solid #FDFDF8;font:800 clamp(15px,3.4vw,25px)/1 var(--display);letter-spacing:.07em;cursor:pointer;box-shadow:0 5px 0 #00000066}
+.hub:active:not(:disabled){transform:translate(-50%,calc(-50% + 3px));box-shadow:0 2px 0 #00000066}
+.hub:disabled{cursor:default;color:#FDFDF880}
+.pointer{position:absolute;right:-12px;top:50%;width:44px;height:36px;margin-top:-18px;transform-origin:100% 50%;pointer-events:none}
+.status{margin:0;text-align:center;color:var(--muted);min-height:1.5em}
+.status b{color:var(--ink);font-weight:600}
+</style>
+<main class="app">
+  <section class="stage" aria-label="The wheel">
+    <div class="wheel">
+      <canvas id="wheel" role="img" aria-label="Prize wheel"></canvas>
+      <svg class="pointer" id="pointer" viewBox="0 0 44 36" aria-hidden="true"><polygon points="3,18 41,3 41,33" fill="#151515" stroke="#FDFDF8" stroke-width="3" stroke-linejoin="round"/></svg>
+      <button class="hub" id="spin" type="button">SPIN</button>
+    </div>
+    <p class="status mono" id="status" aria-live="polite">Press SPIN, or hit Enter.</p>
+  </section>
+
+<style>
+.side{display:grid;gap:30px;min-width:0}
+.block{border-top:3px solid var(--ring);padding-top:12px;display:grid;gap:10px}
+.block-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h2{margin:0;font:800 20px/1.1 var(--display);letter-spacing:-.01em;text-wrap:balance}
+.hint{margin:0;color:var(--muted);font-size:14px}
+.link{background:none;border:0;padding:4px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;font-weight:600;font-size:14px}
+#who{width:100%;font:400 16px/1.2 var(--display);color:var(--ink);background:var(--panel);border:2px solid var(--ring);border-radius:8px;padding:10px 12px}
+#who::placeholder{color:var(--muted)}
+.cats{list-style:none;margin:0;padding:0}
+.cats li{border-bottom:1px dashed var(--line)}
+.cats label{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:9px 0;cursor:pointer}
+.cats input{position:absolute;opacity:0;width:22px;height:22px;margin:0;cursor:pointer}
+.box{width:22px;height:22px;border:2px solid var(--ring);border-radius:5px;background:transparent;display:grid;place-items:center}
+.box svg{width:14px;height:14px;visibility:hidden}
+.cats input:checked + .box{background:var(--c)}
+.cats input:checked + .box svg{visibility:visible}
+.cats input:focus-visible + .box{outline:3px solid var(--accent);outline-offset:3px}
+.cats input:disabled + .box{opacity:.55}
+.cat-name{font-weight:600;font-size:16px}
+.cat-name .mono{color:var(--muted);font-weight:400;margin-left:6px}
+.cat-price{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.cats li.off .cat-name,.cats li.off .cat-price{opacity:.45}
+.log{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
+.log li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-bottom:1px dashed var(--line);align-items:baseline}
+.log .what{font-weight:600;overflow-wrap:anywhere}
+.log .chip{display:inline-block;width:10px;height:10px;border-radius:2px;border:1.5px solid var(--ring);background:var(--c);margin-right:7px}
+.log .when{font-family:var(--mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.log-actions{display:flex;gap:16px}
+</style>
+  <aside class="side">
+    <section class="block">
+      <h2><label for="who">Spinning for</label></h2>
+      <input id="who" type="text" autocomplete="off" maxlength="80" placeholder="Name or account (optional)">
+    </section>
+
+    <section class="block">
+      <div class="block-head"><h2>On the wheel</h2><button class="link" id="allOn" type="button">All on</button></div>
+      <ul class="cats" id="cats"></ul>
+      <p class="hint" id="catHint">Untick a pile to take it off the wheel. Every slice has the same odds.</p>
+    </section>
+
+    <section class="block">
+      <div class="block-head"><h2>Spin log</h2>
+        <div class="log-actions"><button class="link" id="copyLog" type="button">Copy</button><button class="link" id="clearLog" type="button">Clear</button></div>
+      </div>
+      <ol class="log" id="log"></ol>
+      <p class="hint" id="logEmpty">No spins yet. Results land here so you know who is owed which code.</p>
+    </section>
+  </aside>
+</main>
+
+<style>
+.foot{border-top:1px solid var(--line);padding-top:14px;color:var(--muted);font-size:14px;max-width:78ch;margin:0}
+.foot a{color:inherit}
+</style>
+<p class="foot">Piles and prices come from <a href="https://posthog.com/merch">posthog.com/merch</a> as it stood on December 9, 2026. The store has no category tabs, so the nine piles are grouped by product name. The 30 minute onboarding call ($80) is left off the wheel. The spin log and your settings stay in this browser only.</p>
+
+<style>
+dialog{border:3px solid var(--ring);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);width:min(440px,calc(100% - 32px));box-shadow:0 12px 0 var(--shade)}
+dialog::backdrop{background:#15151599}
+.win-top{background:var(--c,#FFCE1C);border-bottom:3px solid var(--ring);border-radius:10px 10px 0 0;display:grid;place-items:center;padding:6px 0 0}
+.win-top img{display:block;width:170px;height:170px;max-width:100%}
+.win-body{padding:18px 22px 22px;display:grid;gap:8px}
+.win-for{margin:0;color:var(--muted);overflow-wrap:anywhere}
+#winName{font:800 clamp(40px,11vw,60px)/.95 var(--display);letter-spacing:-.03em;margin:0}
+.win-meta{margin:0;color:var(--muted);overflow-wrap:anywhere}
+.win-next{margin:6px 0 4px;padding-top:10px;border-top:1px dashed var(--line)}
+.win-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.btn.primary{background:#FFCE1C;color:#151515}
+#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+</style>
+<dialog id="win" aria-labelledby="winName">
+  <div class="win-top"><img src="party.png" alt="" width="170" height="170"></div>
+  <div class="win-body">
+    <p class="win-for" id="winFor">It landed on</p>
+    <h2 id="winName"></h2>
+    <p class="win-meta mono" id="winMeta"></p>
+    <p class="win-meta mono" id="winEx"></p>
+    <p class="win-next">Next step: make a merch code good for one pick from this pile.</p>
+    <div class="win-actions">
+      <button class="btn primary" id="again" type="button">Spin again</button>
+      <button class="btn" id="copyRes" type="button">Copy result</button>
+      <button class="btn" id="done" type="button">Done</button>
+    </div>
+  </div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+</dialog>
+
+</div>
+<script>
+(function(){
+"use strict";
+// The nine piles, grouped from the product names on posthog.com/merch. Colors are PostHog brand colors.
+var CATS=[
+ {id:"shirts",  name:"T-shirts",  ext:".shirt",   color:"#FF5C1C", count:16, price:"$25–30",  ex:["tactical_black.shirt","hogzilla.shirt","data_warehouse.shirt"]},
+ {id:"hoodies", name:"Hoodies",   ext:".hoodie",  color:"#1490E8", count:5,  price:"$55–80",  ex:["hedgehog.hoodie","dark_mode.hoodie","posthog_xmas.sweater"]},
+ {id:"jackets", name:"Jackets",   ext:".jacket",  color:"#FFCE1C", count:3,  price:"$100",         ex:["tech_anorak.jacket","heavy_canvas.jacket","womens_quilted.jacket"]},
+ {id:"shorts",  name:"Shorts",    ext:".shorts",  color:"#A737D2", count:2,  price:"$35",          ex:["mens.shorts","womens.shorts"]},
+ {id:"hats",    name:"Hats",      ext:".hat",     color:"#43DAB3", count:3,  price:"$25",          ex:["2020.hat","carhartt_in_black.hat","token.burning_cap"]},
+ {id:"bags",    name:"Bags",      ext:".bag",     color:"#FF474D", count:3,  price:"$20–100", ex:["tote.bag","retired-billboard.duffel","tuck.backpack"]},
+ {id:"stickers",name:"Stickers",  ext:".sticker", color:"#6D4FFF", count:4,  price:"$3–6",    ex:["logo.sticker","meme.sticker","hogzilla_and_friends.sticker"]},
+ {id:"desk",    name:"Desk stuff",ext:".thing",   color:"#FFA81C", count:6,  price:"$10–30",  ex:["PostHog Ceramic.mug","posthog_playing.cards","keycaps.thing"]},
+ {id:"plush",   name:"Plush hog", ext:".hedgehog",color:"#47C861", count:1,  price:"$40",          ex:["max.hedgehog"]}
+];
+var KEY="wheel-of-merch:v1", TAU=Math.PI*2, INK="#151515", CREAM="#FDFDF8";
+var state={off:[],log:[],sound:true,who:""};
+var rot=0, spinning=false, actx=null, confettiId=0;
+var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function $(id){return document.getElementById(id);}
+var canvas=$("wheel"), ctx=canvas.getContext("2d"), dlg=$("win"), spinBtn=$("spin"), pointer=$("pointer");
+
+function mod(a){return ((a%TAU)+TAU)%TAU;}
+function rand(){try{var u=new Uint32Array(1);crypto.getRandomValues(u);return u[0]/4294967296;}catch(e){return Math.random();}}
+function randInt(n){return Math.floor(rand()*n);}
+function active(){return CATS.filter(function(c){return state.off.indexOf(c.id)===-1;});}
+function byId(id){for(var i=0;i<CATS.length;i++){if(CATS[i].id===id)return CATS[i];}return null;}
+function idxAt(r,arc){return Math.floor(mod(-r)/arc);}
+function textOn(hex){
+  var v=[1,3,5].map(function(i){var c=parseInt(hex.substr(i,2),16)/255;return c<=0.03928?c/12.92:Math.pow((c+0.055)/1.055,2.4);});
+  return (0.2126*v[0]+0.7152*v[1]+0.0722*v[2])>0.2?INK:"#FFFFFF";
+}
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(e){return {};}}
+
+/* ---------- wheel ---------- */
+function draw(){
+  var w=canvas.clientWidth; if(!w)return;
+  var dpr=Math.min(window.devicePixelRatio||1,2), px=Math.round(w*dpr);
+  if(canvas.width!==px){canvas.width=px;canvas.height=px;}
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,w);
+  var c=w/2, R=c-10, act=active(), n=act.length, arc=TAU/n, i;
+  ctx.save(); ctx.translate(c,c); ctx.rotate(rot);
+  ctx.lineJoin="round";
+  for(i=0;i<n;i++){
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,R,i*arc,(i+1)*arc); ctx.closePath();
+    ctx.fillStyle=act[i].color; ctx.fill();
+    ctx.lineWidth=3; ctx.strokeStyle=INK; ctx.stroke();
+  }
+  var size=Math.min(R*0.105,arc*R*0.42), maxW=R*0.6;
+  ctx.textAlign="right"; ctx.textBaseline="middle";
+  for(i=0;i<n;i++){
+    ctx.save(); ctx.rotate(i*arc+arc/2);
+    var s=size; ctx.font="800 "+s+"px 'Bricolage Grotesque','Arial Narrow',system-ui,sans-serif";
+    while(ctx.measureText(act[i].name).width>maxW&&s>9){s-=1;ctx.font="800 "+s+"px 'Bricolage Grotesque','Arial Narrow',system-ui,sans-serif";}
+    ctx.fillStyle=textOn(act[i].color); ctx.fillText(act[i].name,R-30,1);
+    ctx.restore();
+  }
+  ctx.beginPath(); ctx.arc(0,0,R,0,TAU); ctx.lineWidth=8; ctx.strokeStyle=INK; ctx.stroke();
+  for(i=0;i<n;i++){
+    ctx.beginPath(); ctx.arc(Math.cos(i*arc)*R,Math.sin(i*arc)*R,Math.max(4,R*0.02),0,TAU);
+    ctx.fillStyle=CREAM; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle=INK; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ---------- sound ---------- */
+function initAudio(){
+  if(!state.sound)return;
+  try{var AC=window.AudioContext||window.webkitAudioContext; if(!AC)return; actx=actx||new AC(); if(actx.state==="suspended")actx.resume();}catch(e){actx=null;}
+}
+function blip(freq,dur,type,gain,when){
+  if(!actx||!state.sound)return;
+  try{var o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+(when||0);
+    o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+dur+0.02);}catch(e){}
+}
+function tick(){
+  blip(1300,0.03,"square",0.035);
+  if(!reduced&&pointer.animate){pointer.animate([{transform:"rotate(-16deg)"},{transform:"rotate(0deg)"}],{duration:110,easing:"ease-out"});}
+}
+function fanfare(){blip(523,0.14,"triangle",0.14,0);blip(659,0.14,"triangle",0.14,0.11);blip(784,0.14,"triangle",0.14,0.22);blip(1047,0.4,"triangle",0.16,0.33);}
+
+/* ---------- spin ---------- */
+function setSpinning(on){
+  spinning=on; spinBtn.disabled=on; spinBtn.textContent=on?"…":"SPIN";
+  renderCats();
+}
+function spin(){
+  if(spinning||dlg.open)return;
+  var act=active(), n=act.length; if(n<2)return;
+  initAudio();
+  var arc=TAU/n, w=randInt(n), target=w*arc+arc*(0.14+0.72*rand());
+  var turns=reduced?1:5+randInt(3), from=rot, to=rot+mod(-target-rot)+turns*TAU;
+  var dur=reduced?700:5400+rand()*1400, t0=performance.now(), last=idxAt(rot,arc), lastTick=0;
+  setSpinning(true);
+  $("status").textContent="Spinning…";
+  function frame(now){
+    var t=Math.min(1,Math.max(0,(now-t0)/dur));
+    rot=from+(to-from)*(1-Math.pow(1-t,4));
+    var i=idxAt(rot,arc);
+    if(i!==last){last=i; if(now-lastTick>45){lastTick=now;tick();}}
+    draw();
+    if(t<1){requestAnimationFrame(frame);} else {rot=mod(rot); finish(act[idxAt(rot,arc)]);}
+  }
+  requestAnimationFrame(frame);
+}
+function finish(cat){
+  var who=$("who").value.trim();
+  state.who=who;
+  state.log.unshift({t:Date.now(),who:who,cat:cat.id});
+  if(state.log.length>200)state.log.length=200;
+  save(); setSpinning(false); renderLog();
+  var st=$("status"); st.textContent="";
+  st.appendChild(document.createTextNode("Last spin: "));
+  var b=document.createElement("b"); b.textContent=cat.name; st.appendChild(b);
+  if(who){st.appendChild(document.createTextNode(" for "+who));}
+  showWin(cat,who);
+}
+function resultText(cat,who){return (who?who+": the ":"The ")+"wheel of merch landed on "+cat.name+".";}
+var lastWin=null;
+function showWin(cat,who){
+  lastWin={cat:cat,who:who};
+  dlg.style.setProperty("--c",cat.color);
+  $("winFor").textContent=who?who+" gets":"It landed on";
+  $("winName").textContent=cat.name;
+  $("winMeta").textContent=cat.count+(cat.count===1?" item":" items")+" on the store · "+cat.price;
+  $("winEx").textContent=cat.ex.join(" · ");
+  $("copyRes").textContent="Copy result";
+  if(typeof dlg.showModal==="function"){dlg.showModal();}else{dlg.setAttribute("open","");}
+  fanfare(); confetti();
+}
+function closeWin(){confettiId++; if(dlg.open){if(dlg.close){dlg.close();}else{dlg.removeAttribute("open");}}}
+
+function confetti(){
+  if(reduced)return;
+  var cv=$("confetti"), c=cv.getContext("2d"), W=cv.width=window.innerWidth, H=cv.height=window.innerHeight;
+  var cols=CATS.map(function(x){return x.color;}), P=[], id=++confettiId, i;
+  for(i=0;i<160;i++){P.push({x:W/2+(Math.random()-0.5)*W*0.7,y:-20-Math.random()*H*0.35,vx:(Math.random()-0.5)*5,vy:2+Math.random()*4,s:7+Math.random()*7,r:Math.random()*TAU,vr:(Math.random()-0.5)*0.3,c:cols[i%cols.length]});}
+  var t0=performance.now();
+  (function f(now){
+    c.clearRect(0,0,W,H);
+    if(id!==confettiId)return;
+    var el=now-t0;
+    for(var k=0;k<P.length;k++){var p=P[k];p.x+=p.vx;p.y+=p.vy;p.vy+=0.07;p.r+=p.vr;
+      c.save();c.translate(p.x,p.y);c.rotate(p.r);c.globalAlpha=Math.max(0,Math.min(1,(3400-el)/900));c.fillStyle=p.c;c.fillRect(-p.s/2,-p.s/3,p.s,p.s*0.66);c.restore();}
+    if(el<3400){requestAnimationFrame(f);}else{c.clearRect(0,0,W,H);}
+  })(t0);
+}
+
+/* ---------- side panel ---------- */
+var CHECK='<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function renderCats(){
+  var ul=$("cats"), n=active().length; ul.textContent="";
+  CATS.forEach(function(cat){
+    var on=state.off.indexOf(cat.id)===-1;
+    var li=document.createElement("li"); if(!on)li.className="off";
+    var label=document.createElement("label");
+    var input=document.createElement("input"); input.type="checkbox"; input.id="cat-"+cat.id; input.checked=on;
+    input.disabled=spinning||(on&&n<=2);
+    input.addEventListener("change",function(){toggle(cat.id,input.checked);});
+    var box=document.createElement("span"); box.className="box"; box.style.setProperty("--c",cat.color); box.innerHTML=CHECK;
+    box.firstChild.firstChild.setAttribute("stroke",textOn(cat.color));
+    var name=document.createElement("span"); name.className="cat-name"; name.textContent=cat.name;
+    var ext=document.createElement("span"); ext.className="mono"; ext.textContent=cat.ext+" ×"+cat.count; name.appendChild(ext);
+    var price=document.createElement("span"); price.className="cat-price"; price.textContent=cat.price;
+    label.appendChild(input); label.appendChild(box); label.appendChild(name); label.appendChild(price);
+    li.appendChild(label); ul.appendChild(li);
+  });
+  $("catHint").textContent=n<=2?"The wheel needs at least two piles, so these two stay on.":"Untick a pile to take it off the wheel. Every slice has the same odds.";
+  $("allOn").hidden=state.off.length===0;
+  canvas.setAttribute("aria-label","Prize wheel with "+n+" slices: "+active().map(function(c){return c.name;}).join(", "));
+}
+function toggle(id,on){
+  if(spinning)return;
+  var i=state.off.indexOf(id);
+  if(on&&i!==-1){state.off.splice(i,1);}
+  if(!on&&i===-1&&active().length>2){state.off.push(id);}
+  save(); renderCats(); draw();
+  var focus=$("cat-"+id); if(focus)focus.focus();
+}
+function fmt(t){try{return new Date(t).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});}catch(e){return "";}}
+function renderLog(){
+  var ol=$("log"); ol.textContent="";
+  state.log.forEach(function(e){
+    var cat=byId(e.cat); if(!cat)return;
+    var li=document.createElement("li");
+    var what=document.createElement("span"); what.className="what";
+    var chip=document.createElement("span"); chip.className="chip"; chip.style.setProperty("--c",cat.color);
+    what.appendChild(chip); what.appendChild(document.createTextNode((e.who?e.who+" → ":"")+cat.name));
+    var when=document.createElement("span"); when.className="when"; when.textContent=fmt(e.t);
+    li.appendChild(what); li.appendChild(when); ol.appendChild(li);
+  });
+  var empty=state.log.length===0;
+  $("logEmpty").hidden=!empty; $("copyLog").hidden=empty; $("clearLog").hidden=empty;
+}
+function flash(btn,text,back){btn.textContent=text; setTimeout(function(){btn.textContent=back;},1600);}
+function copy(text,btn,back){
+  function fallback(){
+    var ok=false;
+    try{var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";(dlg.open?dlg:document.body).appendChild(ta);ta.select();ok=document.execCommand("copy");ta.remove();}catch(e){}
+    flash(btn,ok?"Copied":"Couldn't copy",back);
+  }
+  try{navigator.clipboard.writeText(text).then(function(){flash(btn,"Copied",back);},fallback);}catch(e){fallback();}
+}
+
+/* ---------- wiring ---------- */
+spinBtn.addEventListener("click",spin);
+document.addEventListener("keydown",function(e){
+  if(e.key!=="Enter"||e.repeat||dlg.open)return;
+  var t=e.target, tag=t&&t.tagName;
+  if(tag==="BUTTON"||tag==="A"||(tag==="INPUT"&&t.type==="checkbox"))return;
+  e.preventDefault(); spin();
+});
+$("who").addEventListener("input",function(){state.who=this.value;save();});
+$("sound").addEventListener("click",function(){state.sound=!state.sound;save();renderSound();if(state.sound){initAudio();blip(1300,0.03,"square",0.035);}});
+function renderSound(){var b=$("sound");b.textContent="Sound: "+(state.sound?"on":"off");b.setAttribute("aria-pressed",String(state.sound));}
+$("allOn").addEventListener("click",function(){if(spinning)return;state.off=[];save();renderCats();draw();});
+$("copyLog").addEventListener("click",function(){
+  var lines=state.log.map(function(e){var c=byId(e.cat);return fmt(e.t)+"\t"+(e.who||"-")+"\t"+(c?c.name:e.cat);});
+  copy(lines.join("\n"),this,"Copy");
+});
+var clearArmed=0;
+$("clearLog").addEventListener("click",function(){
+  var b=this;
+  if(Date.now()-clearArmed<3000){clearArmed=0;state.log=[];save();renderLog();b.textContent="Clear";return;}
+  clearArmed=Date.now(); b.textContent="Really clear?";
+  setTimeout(function(){if(clearArmed&&Date.now()-clearArmed>=3000){clearArmed=0;b.textContent="Clear";}},3100);
+});
+$("again").addEventListener("click",function(){closeWin();spin();});
+$("done").addEventListener("click",closeWin);
+$("copyRes").addEventListener("click",function(){if(lastWin)copy(resultText(lastWin.cat,lastWin.who),this,"Copy result");});
+dlg.addEventListener("click",function(e){if(e.target===dlg)closeWin();});
+dlg.addEventListener("close",function(){confettiId++;spinBtn.focus();});
+if(window.ResizeObserver){new ResizeObserver(draw).observe(canvas);}else{window.addEventListener("resize",draw);}
+if(document.fonts&&document.fonts.ready){document.fonts.ready.then(draw);}
+
+function start(saved){
+  saved=saved&&Object.keys(saved).length?saved:load();
+  state.off=Array.isArray(saved.off)?saved.off.filter(function(id){return !!byId(id);}):[];
+  while(CATS.length-state.off.length<2){state.off.pop();}
+  state.log=Array.isArray(saved.log)?saved.log.filter(function(e){return e&&byId(e.cat)&&typeof e.t==="number";}).map(function(e){return {t:e.t,who:String(e.who||"").slice(0,80),cat:e.cat};}):[];
+  state.sound=saved.sound!==false;
+  state.who=typeof saved.who==="string"?saved.who.slice(0,80):"";
+  $("who").value=state.who;
+  rot=typeof saved.rot==="number"?saved.rot:-(TAU/active().length)/2;
+  renderSound(); renderCats(); renderLog(); draw();
+}
+var hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot){hot.snapshot(function(){return {off:state.off,log:state.log,sound:state.sound,who:state.who,rot:rot};});}
+if(hot&&hot.ready){hot.ready(start);}else{start((hot&&hot.data)||{});}
+})();
+</script>
+</body>
+</html>
